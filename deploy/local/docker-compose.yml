@@ -1,0 +1,23 @@
+# Local development only. The credentials are not secrets: the database is
+# reachable from this machine alone.
+name: nummus
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: nummus
+      POSTGRES_PASSWORD: nummus
+      POSTGRES_DB: nummus
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nummus", "-d", "nummus"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

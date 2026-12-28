@@ -1,0 +1,26 @@
+version: "3"
+
+vars:
+  COMPOSE: docker compose -f deploy/local/docker-compose.yml
+
+env:
+  GOOSE_DRIVER: postgres
+  GOOSE_DBSTRING: postgres://nummus:nummus@localhost:5432/nummus?sslmode=disable
+  GOOSE_MIGRATION_DIR: db/migrations
+
+tasks:
+  db:up:
+    desc: Start Postgres and wait until it is ready
+    cmd: "{{.COMPOSE}} up -d --wait"
+
+  db:down:
+    desc: Stop Postgres and keep its data
+    cmd: "{{.COMPOSE}} down"
+
+  migrate:up:
+    desc: Apply all pending migrations
+    cmd: goose up
+
+  migrate:down:
+    desc: Undo the last migration
+    cmd: goose down
