@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go test ./...
+
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: nummus
+          POSTGRES_PASSWORD: nummus
+          POSTGRES_DB: nummus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U nummus -d nummus"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://nummus:nummus@localhost:5432/nummus?sslmode=disable
+      GOOSE_MIGRATION_DIR: db/migrations
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go install github.com/pressly/goose/v3/cmd/goose@v3.26.0
+      # Going down and up again proves that every migration can be undone.
+      - run: goose up
+      - run: goose down-to 0
+      - run: goose up
