@@ -1,21 +1,56 @@
 package httpadapter
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func TestHealth(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/health", nil)
-	rec := httptest.NewRecorder()
+// fakeDB stands in for the database, so these tests do not need Postgres.
+type fakeDB struct {
+	err error
+}
 
-	NewRouter().ServeHTTP(rec, req)
+func (f fakeDB) Ping(context.Context) error { return f.err }
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+func TestProbes(t *testing.T) {
+	dbDown := errors.New("connection refused")
+
+	tests := []struct {
+		name       string
+		path       string
+		dbErr      error
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "health", path: "/health", wantStatus: http.StatusOK, wantBody: `{"status":"ok"}`},
+		{name: "health ignores the database", path: "/health", dbErr: dbDown, wantStatus: http.StatusOK, wantBody: `{"status":"ok"}`},
+		{name: "ready", path: "/ready", wantStatus: http.StatusOK, wantBody: `{"status":"ready"}`},
+		{
+			name:       "not ready without database",
+			path:       "/ready",
+			dbErr:      dbDown,
+			wantStatus: http.StatusServiceUnavailable,
+			wantBody:   `{"error":{"code":"not_ready","message":"database is unavailable","details":{}}}`,
+		},
 	}
-	if got, want := rec.Body.String(), `{"status":"ok"}`; got != want {
-		t.Errorf("body = %s, want %s", got, want)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router := NewRouter(slog.New(slog.DiscardHandler), fakeDB{err: tt.dbErr})
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := rec.Body.String(); got != tt.wantBody {
+				t.Errorf("body = %s, want %s", got, tt.wantBody)
+			}
+		})
 	}
 }

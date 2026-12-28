@@ -1,8 +1,13 @@
 package config
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
-func TestLoad(t *testing.T) {
+const testDatabaseURL = "postgres://localhost/test"
+
+func TestLoadPort(t *testing.T) {
 	tests := []struct {
 		name     string
 		port     string
@@ -21,6 +26,7 @@ func TestLoad(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("PORT", tt.port)
+			t.Setenv("DATABASE_URL", testDatabaseURL)
 
 			cfg, err := Load()
 
@@ -31,5 +37,23 @@ func TestLoad(t *testing.T) {
 				t.Errorf("Port = %d, want %d", cfg.Port, tt.wantPort)
 			}
 		})
+	}
+}
+
+func TestLoadDatabaseURL(t *testing.T) {
+	t.Setenv("PORT", "")
+
+	t.Setenv("DATABASE_URL", testDatabaseURL)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.DatabaseURL != testDatabaseURL {
+		t.Errorf("DatabaseURL = %q, want %q", cfg.DatabaseURL, testDatabaseURL)
+	}
+
+	t.Setenv("DATABASE_URL", "")
+	if _, err := Load(); !errors.Is(err, ErrMissingDatabaseURL) {
+		t.Errorf("Load() error = %v, want %v", err, ErrMissingDatabaseURL)
 	}
 }

@@ -14,6 +14,7 @@ import (
 
 	httpadapter "github.com/Nios-V/nummus-backend/internal/adapters/http"
 	"github.com/Nios-V/nummus-backend/internal/platform/config"
+	"github.com/Nios-V/nummus-backend/internal/platform/postgres"
 )
 
 const shutdownTimeout = 10 * time.Second
@@ -36,9 +37,16 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	db, err := postgres.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	// Runs after the server stops, so in-flight requests keep their connection.
+	defer db.Close()
+
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           httpadapter.NewRouter(),
+		Handler:           httpadapter.NewRouter(logger, db),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

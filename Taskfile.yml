@@ -3,12 +3,21 @@ version: "3"
 vars:
   COMPOSE: docker compose -f deploy/local/docker-compose.yml
 
+  LOCAL_DATABASE_URL: postgres://nummus:nummus@localhost:5432/nummus?sslmode=disable
+
 env:
   GOOSE_DRIVER: postgres
-  GOOSE_DBSTRING: postgres://nummus:nummus@localhost:5432/nummus?sslmode=disable
+  GOOSE_DBSTRING: "{{.LOCAL_DATABASE_URL}}"
   GOOSE_MIGRATION_DIR: db/migrations
 
 tasks:
+  dev:
+    desc: Start Postgres and run the API
+    deps: [db:up]
+    cmd: go run ./cmd/api
+    env:
+      DATABASE_URL: "{{.LOCAL_DATABASE_URL}}"
+
   db:up:
     desc: Start Postgres and wait until it is ready
     cmd: "{{.COMPOSE}} up -d --wait"
